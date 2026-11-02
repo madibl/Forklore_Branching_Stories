@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -35,48 +35,65 @@ function renderPage({ user = alice, path = '/stories/3' } = {}) {
   )
 }
 
-/**
- * Answers each request the page makes. PUT echoes the body back as the saved chapter, unless
- * saveStatus is an error status.
- */
 function stubFetch({
   story = { id: 3, title: 'Nice Story', startNodeId: 1 },
   nodes = [],
   edges = [],
   created,
+  connected,
+  failure,
   saveStatus = 200,
   edgeSaveStatus = 200,
   ok = true,
   status = 200,
 } = {}) {
   const fetchMock = vi.fn((url, options = {}) => {
-    const path = String(url)
+    const requestUrl = String(url)
     const respond = (body, responseStatus = status) => Promise.resolve({
       ok: ok && responseStatus < 400,
       status: responseStatus,
       json: async () => body,
     })
+    if (
+      failure
+      && options.method === failure.method
+      && (!failure.path || requestUrl.includes(failure.path))
+    ) {
+      return respond(undefined, failure.status ?? 500)
+    }
+    if (options.method === 'DELETE') {
+      return respond(undefined, 204)
+    }
     if (options.method === 'PUT') {
       const sent = JSON.parse(options.body)
-      const id = Number(path.split('/').pop())
-      const target = path.includes('/edges/') ? edges.find((edge) => edge.id === id) : nodes.find((node) => node.id === id)
-      return respond({ ...target, ...sent }, path.includes('/edges/') ? edgeSaveStatus : saveStatus)
+      const id = Number(requestUrl.split('/').pop())
+      const isEdge = requestUrl.includes('/edges/')
+      const target = isEdge
+        ? edges.find((edge) => edge.id === id)
+        : nodes.find((node) => node.id === id) ?? created?.node
+      return respond(
+        { ...target, ...sent },
+        isEdge ? edgeSaveStatus : saveStatus,
+      )
     }
     if (options.method === 'POST') {
-      return respond(created)
+      return respond(requestUrl.endsWith('/edges') ? connected ?? created?.edge ?? created : created)
     }
-    if (path.endsWith('/edges')) {
+    if (requestUrl.endsWith('/edges')) {
       return respond(edges)
     }
-    if (path.endsWith('/nodes')) {
+    if (requestUrl.endsWith('/nodes')) {
       return respond(nodes)
     }
-    const nodeMatch = path.match(/\/nodes\/(\d+)$/)
+    const nodeMatch = requestUrl.match(/\/nodes\/(\d+)$/)
     if (nodeMatch) {
       const id = Number(nodeMatch[1])
       return respond([...nodes, created?.node].find((node) => node?.id === id))
     }
-    return respond(story)
+    if (requestUrl.match(/\/stories\/\d+$/)) {
+      return respond(story)
+    }
+    return respond(undefined, 404)
   })
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
@@ -87,7 +104,8 @@ const putCalls = (fetchMock) => fetchMock.mock.calls.filter(([, options]) => opt
 /** Clicks a chapter's title in the graph. */
 const clickGraphNode = (title) => {
   const graph = screen.getByRole('complementary', { name: /story graph/i })
-  fireEvent.click(within(graph).getByRole('button', { name: new RegExp(title) }))
+  const escapedTitle = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  fireEvent.click(within(graph).getByRole('button', { name: new RegExp(`^(?:Start)?${escapedTitle}$`) }))
 }
 
 describe('StoryGraphPage', () => {
@@ -558,6 +576,23 @@ describe('StoryGraphPage', () => {
     })
   })
 
+  it('explains the start, leaf-deletion, and existing-connection constraints', async () => {
+    stubFetch({
+      nodes: [{ id: 1, title: 'Arrival' }, { id: 2, title: 'Tower' }],
+      edges: [{ id: 10, fromNodeId: 1, toNodeId: 2 }],
+    })
+    renderPage()
+
+    expect(await screen.findByText(/start chapter cannot be deleted/i)).toBeInTheDocument()
+    expect(screen.getByText(/only leaf chapters can be deleted/i)).toBeInTheDocument()
+    expect(screen.getByText(/only target chapters that already have an incoming choice/i)).toBeInTheDocument()
+
+    const towerCard = screen.getByText('Tower').closest('article')
+    fireEvent.click(within(towerCard).getByRole('button', { name: /connect from tower/i }))
+    expect(screen.getByText(/choose a different chapter that already has an incoming choice/i))
+      .toBeInTheDocument()
+  })
+
   it('shows the load error', async () => {
     stubFetch({ ok: false, status: 404 })
     renderPage()
@@ -604,5 +639,158 @@ describe('StoryGraphPage', () => {
     expect(within(graph).getByText('Climb')).toBeInTheDocument()
     // The new chapter is opened so it can be written straight away.
     await waitFor(() => expect(screen.getByLabelText(/^chapter title/i)).toHaveValue('Tower'))
+  })
+
+  it('confirms deletion of a leaf chapter and updates the graph', async () => {
+    stubFetch({
+      nodes: [{ id: 1, title: 'Arrival', content: '' }, { id: 2, title: 'Tower', content: '' }],
+      edges: [{ id: 10, fromNodeId: 1, toNodeId: 2, label: 'Climb' }],
+    })
+    renderPage()
+
+    await screen.findByText('Tower')
+    const towerCard = screen.getByText('Tower').closest('article')
+    fireEvent.click(within(towerCard).getByRole('button', { name: /delete chapter tower/i }))
+    expect(screen.getByRole('heading', { name: /delete chapter/i })).toBeInTheDocument()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /delete chapter/i }))
+    })
+
+    expect(screen.queryByText('Tower')).not.toBeInTheDocument()
+    expect(screen.getByText('Arrival')).toBeInTheDocument()
+  })
+
+  it('asks before deleting the open dirty chapter and can cancel the deletion', async () => {
+    const fetchMock = stubFetch({
+      nodes: [arrival, tower],
+      edges: [climb],
+    })
+    renderPage({ path: '/stories/3?node=2' })
+    fireEvent.change(await screen.findByLabelText(/^chapter title/i), { target: { value: 'Tower revised' } })
+
+    const graph = screen.getByRole('complementary', { name: /story graph/i })
+    fireEvent.click(within(graph).getByRole('button', { name: /delete chapter tower/i }))
+    fireEvent.click(screen.getByRole('button', { name: /delete chapter/i }))
+    const unsavedDialog = await screen.findByRole('dialog', { name: /unsaved changes/i })
+    expect(unsavedDialog).toBeInTheDocument()
+
+    fireEvent.click(within(unsavedDialog).getByRole('button', { name: /cancel/i }))
+
+    expect(screen.getByLabelText(/^chapter title/i)).toHaveValue('Tower revised')
+    expect(within(graph).getByText('Tower')).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'DELETE')).toBe(false)
+  })
+
+  it('saves dirty edits before deleting the open chapter and selects the start chapter', async () => {
+    const fetchMock = stubFetch({
+      nodes: [arrival, tower],
+      edges: [climb],
+    })
+    renderPage({ path: '/stories/3?node=2' })
+    fireEvent.change(await screen.findByLabelText(/^chapter title/i), { target: { value: 'Tower revised' } })
+
+    const graph = screen.getByRole('complementary', { name: /story graph/i })
+    fireEvent.click(within(graph).getByRole('button', { name: /delete chapter tower/i }))
+    fireEvent.click(screen.getByRole('button', { name: /delete chapter/i }))
+    const unsavedDialog = await screen.findByRole('dialog', { name: /unsaved changes/i })
+    fireEvent.click(within(unsavedDialog).getByRole('button', { name: /^save$/i }))
+
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/stories/3?node=1'))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /unsaved changes/i })).not.toBeInTheDocument())
+    expect(within(screen.getByRole('complementary', { name: /story graph/i }))
+      .queryByText('Tower')).not.toBeInTheDocument()
+    const mutations = fetchMock.mock.calls
+      .filter(([, options]) => ['PUT', 'DELETE'].includes(options?.method))
+      .map(([, options]) => options.method)
+    expect(mutations).toEqual(['PUT', 'DELETE'])
+  })
+
+  it('discards dirty edits before deleting the open chapter', async () => {
+    const fetchMock = stubFetch({ nodes: [arrival, tower], edges: [climb] })
+    renderPage({ path: '/stories/3?node=2' })
+    fireEvent.change(await screen.findByLabelText(/^chapter title/i), { target: { value: 'Unsaved title' } })
+
+    const graph = screen.getByRole('complementary', { name: /story graph/i })
+    fireEvent.click(within(graph).getByRole('button', { name: /delete chapter tower/i }))
+    fireEvent.click(screen.getByRole('button', { name: /delete chapter/i }))
+    const unsavedDialog = await screen.findByRole('dialog', { name: /unsaved changes/i })
+    fireEvent.click(within(unsavedDialog).getByRole('button', { name: /discard/i }))
+
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/stories/3?node=1'))
+    expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(false)
+    expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'DELETE')).toBe(true)
+  })
+
+  it('shows a delete error and keeps the leaf when deletion fails', async () => {
+    stubFetch({
+      nodes: [{ id: 1, title: 'Arrival' }, { id: 2, title: 'Tower' }],
+      edges: [{ id: 10, fromNodeId: 1, toNodeId: 2 }],
+      failure: { method: 'DELETE', path: '/nodes/2' },
+    })
+    renderPage()
+
+    await screen.findByText('Tower')
+    fireEvent.click(within(screen.getByText('Tower').closest('article'))
+      .getByRole('button', { name: /delete chapter tower/i }))
+    fireEvent.click(screen.getByRole('button', { name: /delete chapter/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Request failed with status 500.')
+    expect(screen.getByText('Tower')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /delete chapter/i })).toBeInTheDocument()
+  })
+
+  it('connects existing chapters when the destination already has an incoming choice', async () => {
+    stubFetch({
+      nodes: [
+        { id: 1, title: 'Arrival', content: '' },
+        { id: 2, title: 'Tower', content: '' },
+        { id: 3, title: 'Cellar', content: '' },
+      ],
+      edges: [
+        { id: 10, fromNodeId: 1, toNodeId: 2, label: 'Climb' },
+        { id: 11, fromNodeId: 1, toNodeId: 3, label: 'Descend' },
+      ],
+      connected: { id: 12, fromNodeId: 2, toNodeId: 3, label: 'Return', displayOrder: 0 },
+    })
+    renderPage()
+
+    await screen.findByText('Tower')
+    const towerCard = screen.getByText('Tower').closest('article')
+    fireEvent.click(within(towerCard).getByRole('button', { name: /connect/i }))
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: /destination chapter/i }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Cellar' }))
+    fireEvent.change(screen.getByLabelText(/choice text/i), { target: { value: 'Return' } })
+    fireEvent.click(screen.getByRole('button', { name: /connect chapters/i }))
+
+    expect(await screen.findByText('Return')).toBeInTheDocument()
+  })
+
+  it('shows a connection error and leaves edges unchanged when connecting fails', async () => {
+    stubFetch({
+      nodes: [
+        { id: 1, title: 'Arrival' },
+        { id: 2, title: 'Tower' },
+        { id: 3, title: 'Cellar' },
+      ],
+      edges: [
+        { id: 10, fromNodeId: 1, toNodeId: 2, label: 'Climb' },
+        { id: 11, fromNodeId: 1, toNodeId: 3, label: 'Descend' },
+      ],
+      failure: { method: 'POST', path: '/edges' },
+    })
+    renderPage()
+
+    await screen.findByText('Tower')
+    fireEvent.click(within(screen.getByText('Tower').closest('article'))
+      .getByRole('button', { name: /connect from tower/i }))
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: /destination chapter/i }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Cellar' }))
+    fireEvent.change(screen.getByLabelText(/choice text/i), { target: { value: 'Return' } })
+    fireEvent.click(screen.getByRole('button', { name: /connect chapters/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Request failed with status 500.')
+    expect(screen.queryByText('Return')).not.toBeInTheDocument()
+    expect(screen.getByText('Climb')).toBeInTheDocument()
+    expect(screen.getByText('Descend')).toBeInTheDocument()
   })
 })

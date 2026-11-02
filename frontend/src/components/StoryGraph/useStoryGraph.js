@@ -1,22 +1,31 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { useAuth } from '../../auth/useAuth'
-import { createNode, getEdges, getNodes } from '../../services/api'
+import {
+  createEdge,
+  createNode,
+  deleteNode,
+  getEdges,
+  getNodes,
+} from '../../services/api'
+
+const EMPTY_NODES = []
+const EMPTY_EDGES = []
 
 /**
- * Loads a story's chapters and choices, adds a chapter, and applies saved edits to a chapter or a choice.
+ * Loads a story's chapters and choices and applies graph mutations and editor saves.
  *
  * @param storyId id from the route. The page is loading until the stored result is for this id,
  *   which covers the first visit and a switch to another story.
- * @returns chapters, choices, error, isLoading, addChapter, updateChapter, and updateChoice
+ * @returns chapters, choices, loading and error state, and graph mutation callbacks
  */
 export function useStoryGraph(storyId) {
   const { user } = useAuth()
   const [loaded, setLoaded] = useState(null) // Null until the request for this story finishes.
   // Hide a previous story's chapters while this story's request is still running.
   const isCurrent = loaded?.storyId === storyId
-  const nodes = isCurrent ? loaded.nodes : []
-  const edges = isCurrent ? loaded.edges : []
+  const nodes = isCurrent ? loaded.nodes : EMPTY_NODES
+  const edges = isCurrent ? loaded.edges : EMPTY_EDGES
   const error = isCurrent ? loaded.error : ''
 
   useEffect(() => {
@@ -78,6 +87,65 @@ export function useStoryGraph(storyId) {
     return created
   }, [nodes.length, storyId, user])
 
+  /** Deletes an eligible leaf and its incoming choices on the server and in the local graph. */
+  /**
+   * Allows removing a chapter from the story graph.
+   * @param {string} nodeId - The ID of the chapter to remove.
+   * @throws {Error} If the chapter is the start chapter or has child chapters.
+   */
+  const removeChapter = useCallback(async (nodeId) => {
+    if (!user) {
+      throw new Error('Log in to delete a chapter.')
+    }
+    const isStart = !edges.some((edge) => edge.toNodeId === nodeId)
+    const hasChildren = edges.some((edge) => edge.fromNodeId === nodeId)
+    if (isStart || hasChildren) {
+      throw new Error('Only non-start leaf chapters can be deleted.')
+    }
+
+    await deleteNode(storyId, nodeId)
+    setLoaded((current) => current?.storyId === storyId
+      ? {
+          ...current,
+          nodes: current.nodes.filter((node) => node.id !== nodeId),
+          edges: current.edges.filter(
+            (edge) => edge.fromNodeId !== nodeId && edge.toNodeId !== nodeId,
+          ),
+        }
+      : current)
+  }, [edges, storyId, user])
+
+  /**
+   * Allows connecting two chapters in the story graph by creating an edge between them.
+   * @param {{ fromNodeId: string, toNodeId: string, label: string }} params - The parameters for the connection.
+   * @returns The created edge.
+   * @throws {Error} If the source or destination chapter does not exist, if the chapters are the same, if the destination
+   * chapter already has an incoming choice, or if the chapters are already connected.
+   */
+  const connectChapters = useCallback(async ({ fromNodeId, toNodeId, label }) => {
+    if (!user) {
+      throw new Error('Log in to connect chapters.')
+    }
+    const hasSource = nodes.some((node) => node.id === fromNodeId)
+    const hasDestination = nodes.some((node) => node.id === toNodeId)
+    const destinationHasIncoming = edges.some((edge) => edge.toNodeId === toNodeId)
+    const alreadyConnected = edges.some(
+      (edge) => edge.fromNodeId === fromNodeId && edge.toNodeId === toNodeId,
+    )
+    if (!hasSource || !hasDestination || fromNodeId === toNodeId || !destinationHasIncoming) {
+      throw new Error('Choose a different existing chapter that already has an incoming choice.')
+    }
+    if (alreadyConnected) {
+      throw new Error('These chapters are already connected.')
+    }
+
+    const created = await createEdge(storyId, { fromNodeId, toNodeId, label })
+    setLoaded((current) => current?.storyId === storyId
+      ? { ...current, edges: [...current.edges, created] }
+      : current)
+    return created
+  }, [edges, nodes, storyId, user])
+
   /** Replaces a chapter with its saved version so the graph shows the new title. */
   const updateChapter = useCallback((updated) => {
     setLoaded((current) => {
@@ -104,5 +172,15 @@ export function useStoryGraph(storyId) {
     })
   }, [storyId])
 
-  return { nodes, edges, error, isLoading: !isCurrent, addChapter, updateChapter, updateChoice }
+  return {
+    nodes,
+    edges,
+    error,
+    isLoading: !isCurrent,
+    addChapter,
+    removeChapter,
+    connectChapters,
+    updateChapter,
+    updateChoice,
+  }
 }

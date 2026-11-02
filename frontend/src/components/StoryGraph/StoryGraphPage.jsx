@@ -1,7 +1,11 @@
-import { Box, Button, Container, Typography } from '@mui/material'
+import { Box, Button, Container, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Link as RouterLink, useLocation, useNavigate, useParams, useSearchParams,
+  Link as RouterLink,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
 } from 'react-router'
 
 import logo from '../../assets/logo.png'
@@ -12,6 +16,7 @@ import { useNodeEditor } from '../NodeEditor/useNodeEditor'
 import UserMenu from '../UserMenu/UserMenu'
 import '../Home/Home.css'
 import AddNodeDialog from './AddNodeDialog'
+import ConnectNodeDialog from './ConnectNodeDialog'
 import GraphPanel from './GraphPanel'
 import PanelDivider from './PanelDivider'
 import { findIncomingEdges } from './layoutStoryGraph'
@@ -35,13 +40,9 @@ const CANNOT_SAVE_MESSAGE =
   'Give the chapter a title and keep the text within the size limit to save it, or discard the changes.'
 
 /**
- * Story page at /stories/:storyId. Clicking a story on the home page opens this route.
- *
- * The chapter text is edited on the left and the graph sits on the right. The open chapter is
- * the ?node= query value; without one, the story's opening chapter is shown. Moving to another
- * chapter, or leaving through the page's own links, asks first when there are unsaved edits.
- * Either panel can be collapsed, one at a time, so one is always showing.
- * fromNodeId passed to the dialog is null only while the story has no chapters.
+ * Story page with a chapter editor and a connected graph. The selected chapter is stored in the
+ * `node` query parameter; dirty edits are guarded before changing chapters, navigating away, or
+ * deleting the open chapter.
  */
 function StoryGraphPage() {
   const { storyId } = useParams()
@@ -49,17 +50,27 @@ function StoryGraphPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { user } = useAuth()
-  const { story, isLoading: isStoryLoading } = useStory(storyId)
+  const { story, error: storyError, isLoading: isStoryLoading } = useStory(storyId)
   const {
-    nodes, edges, error, isLoading: isGraphLoading, addChapter, updateChapter, updateChoice,
+    nodes,
+    edges,
+    error: graphError,
+    isLoading: isGraphLoading,
+    addChapter,
+    removeChapter,
+    connectChapters,
+    updateChapter,
+    updateChoice,
   } = useStoryGraph(storyId)
-  // null means the dialog is closed. A number is the chapter being branched from.
-  // The opening-chapter form is a separate flag so null is not used for both.
+
   const [branchFromNodeId, setBranchFromNodeId] = useState(null)
   const [isOpeningFormOpen, setIsOpeningFormOpen] = useState(false)
-  // Which panel is collapsed: "editor", "graph", or null when both are open.
+  const [deletingNode, setDeletingNode] = useState(null)
+  const [connectingFromNode, setConnectingFromNode] = useState(null)
+  const [deleteError, setDeleteError] = useState('')
+  const [isDeleting, setIsDeleting] = useState(false)
   const [collapsed, setCollapsedState] = useState(readCollapsed)
-  // Where the person was heading when unsaved edits stopped them: { nodeId } or { path }.
+  // Pending action: { nodeId }, { path }, or { deleteNodeId }.
   const [pending, setPending] = useState(null)
 
   const isLoading = isGraphLoading || isStoryLoading
@@ -79,6 +90,17 @@ function StoryGraphPage() {
   const { isDirty, isValid, discard, save, isSaving, saveError } = editor
 
   const title = story?.title || state?.title || 'Story'
+  const pageError = storyError || graphError
+  const incomingNodeIds = new Set(edges.map((edge) => edge.toNodeId))
+  const connectionCandidates = connectingFromNode
+    ? nodes.filter((node) => (
+        node.id !== connectingFromNode.id
+        && incomingNodeIds.has(node.id)
+        && !edges.some(
+          (edge) => edge.fromNodeId === connectingFromNode.id && edge.toNodeId === node.id,
+        )
+      ))
+    : []
 
   // The browser's own prompt is the only protection when the tab is closed or reloaded.
   useEffect(() => {
@@ -102,13 +124,11 @@ function StoryGraphPage() {
     }
   }, [])
 
-  // Opening a chapter brings the editor back if it was collapsed, since that is where it opens.
   const openNode = useCallback((nodeId) => {
     setSearchParams({ node: String(nodeId) })
     setCollapsed(collapsed === 'editor' ? null : collapsed)
   }, [collapsed, setCollapsed, setSearchParams])
 
-  /** Opens a chapter, asking first if the open one has unsaved edits. */
   const selectNode = useCallback((nodeId) => {
     if (nodeId === activeNodeId) {
       return
@@ -120,7 +140,6 @@ function StoryGraphPage() {
     }
   }, [activeNodeId, isDirty, openNode])
 
-  /** Click handler for the page's own links to other pages. */
   const guardLink = (path) => (event) => {
     if (isDirty) {
       event.preventDefault()
@@ -128,31 +147,85 @@ function StoryGraphPage() {
     }
   }
 
-  const continuePending = () => {
-    if (pending.path != null) {
-      navigate(pending.path)
-    } else {
-      openNode(pending.nodeId)
+  const deleteChapter = async (nodeId) => {
+    const remaining = nodes.filter((node) => node.id !== nodeId)
+    setIsDeleting(true)
+    try {
+      await removeChapter(nodeId)
+      setDeletingNode(null)
+      setDeleteError('')
+      if (nodeId === activeNodeId && remaining.length > 0) {
+        const remainingEdges = edges.filter(
+          (edge) => edge.fromNodeId !== nodeId && edge.toNodeId !== nodeId,
+        )
+        const fallbackId = findActiveNodeId(null, story, remaining, remainingEdges)
+        if (fallbackId != null) {
+          openNode(fallbackId)
+        }
+      }
+    } catch (requestError) {
+      setDeletingNode(nodes.find((node) => node.id === nodeId) ?? null)
+      setDeleteError(
+        requestError instanceof Error ? requestError.message : 'Unable to delete the chapter.',
+      )
+    } finally {
+      setIsDeleting(false)
     }
+  }
+
+  const continuePending = async () => {
+    if (pending == null) {
+      return
+    }
+    const action = pending
     setPending(null)
+    if (action.path != null) {
+      navigate(action.path)
+    } else if (action.deleteNodeId != null) {
+      await deleteChapter(action.deleteNodeId)
+    } else {
+      openNode(action.nodeId)
+    }
   }
 
   const handleSaveAndContinue = async () => {
     if (await save()) {
-      continuePending()
+      await continuePending()
     }
   }
 
-  const handleDiscardAndContinue = () => {
+  const handleDiscardAndContinue = async () => {
     discard()
-    continuePending()
+    await continuePending()
   }
 
-  /** Adds a chapter, then opens it so it can be written straight away. */
   const handleAddChapter = async (details) => {
     const created = await addChapter(details)
     selectNode(created.node.id)
     return created
+  }
+
+  const requestDelete = (nodeId) => {
+    const node = nodes.find((chapter) => chapter.id === nodeId)
+    if (!node) {
+      return
+    }
+    setDeleteError('')
+    setDeletingNode(node)
+  }
+
+  const confirmDelete = async () => {
+    if (!deletingNode) {
+      return
+    }
+    const nodeId = deletingNode.id
+    setDeleteError('')
+    if (nodeId === activeNodeId && isDirty) {
+      setDeletingNode(null)
+      setPending({ deleteNodeId: nodeId })
+      return
+    }
+    await deleteChapter(nodeId)
   }
 
   return (
@@ -167,7 +240,9 @@ function StoryGraphPage() {
               {title}
             </Typography>
             <Typography className="home-subtitle">
-              Write a chapter on the left, or pick another one from the graph.
+              Write a chapter on the left, or pick another one from the graph. The start chapter
+              cannot be deleted; only leaf chapters can be deleted. Existing connections can only
+              target chapters that already have an incoming choice.
             </Typography>
           </Box>
         </Box>
@@ -185,14 +260,14 @@ function StoryGraphPage() {
 
       <Box className="story-graph-stage">
         {isLoading && <p>Loading chapters...</p>}
-        {error && <p role="alert">{error}</p>}
-        {!isLoading && !error && nodes.length === 0 && (
+        {pageError && <p role="alert">{pageError}</p>}
+        {!isLoading && !pageError && nodes.length === 0 && (
           <Button variant="contained" onClick={() => setIsOpeningFormOpen(true)}>
             Add opening chapter
           </Button>
         )}
       </Box>
-      {!isLoading && !error && nodes.length > 0 && (
+      {!isLoading && !pageError && nodes.length > 0 && (
         <Box className={collapsed ? `story-workspace story-workspace-${collapsed}-collapsed` : 'story-workspace'}>
           <Box className="story-editor-column" hidden={collapsed === 'editor'}>
             <NodeEditorPanel nodeId={activeNodeId} editor={editor} chapterTitles={chapterTitles} />
@@ -209,6 +284,13 @@ function StoryGraphPage() {
             selectedNodeId={activeNodeId}
             onSelectNode={selectNode}
             onAddBranch={setBranchFromNodeId}
+            onDeleteNode={requestDelete}
+            onConnectNode={(nodeId) => {
+              const source = nodes.find((node) => node.id === nodeId)
+              if (source) {
+                setConnectingFromNode(source)
+              }
+            }}
           />
         </Box>
       )}
@@ -224,6 +306,13 @@ function StoryGraphPage() {
         onClose={() => setBranchFromNodeId(null)}
         onSubmit={handleAddChapter}
       />
+      <ConnectNodeDialog
+        key={`connect-${connectingFromNode?.id ?? 'closed'}`}
+        sourceNode={connectingFromNode}
+        candidates={connectionCandidates}
+        onClose={() => setConnectingFromNode(null)}
+        onSubmit={connectChapters}
+      />
       <UnsavedChangesDialog
         open={pending != null}
         isSaving={isSaving}
@@ -233,6 +322,38 @@ function StoryGraphPage() {
         onDiscard={handleDiscardAndContinue}
         onCancel={() => setPending(null)}
       />
+      <Dialog
+        open={Boolean(deletingNode)}
+        onClose={() => {
+          if (!isDeleting) {
+            setDeletingNode(null)
+            setDeleteError('')
+          }
+        }}
+      >
+        <DialogTitle>Delete chapter?</DialogTitle>
+        <DialogContent>
+          <Typography>
+            Delete “{deletingNode?.title}”? This also removes every choice leading to this leaf
+            chapter. Chapters with children and the start chapter cannot be deleted.
+          </Typography>
+          {deleteError && <p role="alert">{deleteError}</p>}
+        </DialogContent>
+        <DialogActions>
+          <Button
+            onClick={() => {
+              setDeletingNode(null)
+              setDeleteError('')
+            }}
+            disabled={isDeleting}
+          >
+            Cancel
+          </Button>
+          <Button onClick={confirmDelete} color="error" disabled={isDeleting}>
+            {isDeleting ? 'Deleting...' : 'Delete chapter'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Container>
   )
 }

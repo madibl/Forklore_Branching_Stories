@@ -18,6 +18,10 @@ async function request(path, options = {}, errorMessages = {}) {
     )
   }
 
+  if (response.status === 204) {
+    return undefined
+  }
+
   return response.json()
 }
 
@@ -167,6 +171,27 @@ export function createNode(storyId, { authorId, title, content, fromNodeId, labe
     body: JSON.stringify(body),
   }, {
     400: 'Check the chapter title, and branch from an existing chapter.',
+    404: 'Story not found.',
+  })
+}
+
+/** Deletes a leaf chapter and all choices leading to it. */
+export function deleteNode(storyId, nodeId) {
+  return request(`/api/stories/${storyId}/nodes/${nodeId}`, {
+    method: 'DELETE',
+  }, {
+    400: 'Only non-start chapters without branches can be deleted.',
+    404: 'Chapter or story not found.',
+  })
+}
+
+/** Connects two existing chapters with a choice. */
+export function createEdge(storyId, { fromNodeId, toNodeId, label }) {
+  return request(`/api/stories/${storyId}/edges`, {
+    method: 'POST',
+    body: JSON.stringify({ fromNodeId, toNodeId, label }),
+  }, {
+    400: 'Choose two different chapters in this story.',
     404: 'Story not found.',
   })
 }

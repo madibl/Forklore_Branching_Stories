@@ -8,7 +8,16 @@ import './StoryGraph.css'
  * collapsed panel stays mounted, only hidden, so it keeps its scroll position.
  * It takes the same props as StoryGraph, without layout, plus hidden.
  */
-function GraphPanel({ hidden = false, nodes, edges, selectedNodeId, onSelectNode, onAddBranch }) {
+function GraphPanel({
+  hidden = false,
+  nodes,
+  edges,
+  selectedNodeId,
+  onSelectNode,
+  onAddBranch,
+  onDeleteNode,
+  onConnectNode,
+}) {
   return (
     <Box component="aside" aria-label="Story graph" hidden={hidden} className="graph-panel">
       <Box className="graph-panel-body">
@@ -19,6 +28,8 @@ function GraphPanel({ hidden = false, nodes, edges, selectedNodeId, onSelectNode
           selectedNodeId={selectedNodeId}
           onSelectNode={onSelectNode}
           onAddBranch={onAddBranch}
+          onDeleteNode={onDeleteNode}
+          onConnectNode={onConnectNode}
         />
       </Box>
     </Box>

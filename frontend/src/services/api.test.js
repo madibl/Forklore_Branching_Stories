@@ -3,12 +3,15 @@ import {
   changePassword,
   changeUsername,
   createNode,
+  createEdge,
   createStory,
   createUser,
+  deleteNode,
   getEdges,
   getNodes,
   getStories,
   login,
+  updateNode,
   updateStory,
 } from './api'
 
@@ -206,7 +209,7 @@ describe('change password API service', () => {
   })
 })
 
-// Tests for loading and creating chapters
+// Tests for loading, creating, editing, and deleting chapters
 describe('story graph API service', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -289,6 +292,45 @@ describe('story graph API service', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 400 }))
 
     await expect(createNode(3, { authorId: 7, title: '' })).rejects.toThrow(/chapter title/i)
+  })
+
+  it('updates a chapter', async () => {
+    const updated = { id: 2, title: 'The Tower', content: 'A new climb.' }
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => updated })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(updateNode(3, 2, { title: updated.title, content: updated.content }))
+      .resolves.toEqual(updated)
+    expect(fetchMock).toHaveBeenCalledWith('/api/stories/3/nodes/2', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: updated.title, content: updated.content }),
+    })
+  })
+
+  it('deletes a chapter with a 204 response', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(deleteNode(3, 2)).resolves.toBeUndefined()
+    expect(fetchMock).toHaveBeenCalledWith('/api/stories/3/nodes/2', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+    })
+  })
+
+  it('creates a choice between existing chapters', async () => {
+    const edge = { id: 12, fromNodeId: 1, toNodeId: 3, label: 'Return', displayOrder: 1 }
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => edge })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(createEdge(3, { fromNodeId: 1, toNodeId: 3, label: 'Return' }))
+      .resolves.toEqual(edge)
+    expect(fetchMock).toHaveBeenCalledWith('/api/stories/3/edges', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fromNodeId: 1, toNodeId: 3, label: 'Return' }),
+    })
   })
 })
 

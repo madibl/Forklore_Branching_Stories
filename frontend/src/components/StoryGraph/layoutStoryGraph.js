@@ -3,8 +3,8 @@ export const ADD_BUTTON_RADIUS = 14
 
 /** Card sizes for the full-page graph and the smaller graph that will sit beside the editor. */
 const LAYOUTS = {
-  full: { nodeWidth: 220, nodeHeight: 104, gapX: 56, gapY: 104 },
-  compact: { nodeWidth: 200, nodeHeight: 92, gapX: 28, gapY: 88 },
+  full: { nodeWidth: 220, nodeHeight: 128, gapX: 56, gapY: 104 },
+  compact: { nodeWidth: 200, nodeHeight: 116, gapX: 28, gapY: 88 },
 }
 
 /**
@@ -116,10 +116,10 @@ export function layoutStoryGraph(nodes, edges, layout = 'full') {
   }
 
   let width = nodeWidth
-  let height = nodeHeight
+  let height = nodeHeight + ADD_BUTTON_RADIUS
   for (const position of positions.values()) {
     width = Math.max(width, position.x + nodeWidth)
-    height = Math.max(height, position.y + nodeHeight)
+    height = Math.max(height, position.y + nodeHeight + ADD_BUTTON_RADIUS)
   }
 
   return { positions, width, height, nodeWidth, nodeHeight }

@@ -1,3 +1,7 @@
+import AddLinkIcon from '@mui/icons-material/AddLink'
+import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
+import IconButton from '@mui/material/IconButton'
+import Tooltip from '@mui/material/Tooltip'
 import { useId, useMemo } from 'react'
 
 import { layoutStoryEdges, layoutStoryGraph } from './layoutStoryGraph'
@@ -15,6 +19,8 @@ import './StoryGraph.css'
  * @param onSelectNode called with the id of the clicked chapter
  * @param onAddBranch called with the id of the chapter the new one should branch from.
  *   That id is never null: the opening chapter is created by the page, not by this button.
+ * @param onDeleteNode called with the id of an eligible leaf chapter to delete
+ * @param onConnectNode called with the id of the source chapter for an existing-node connection
  */
 function StoryGraph({
   nodes,
@@ -23,6 +29,8 @@ function StoryGraph({
   selectedNodeId,
   onSelectNode,
   onAddBranch,
+  onDeleteNode,
+  onConnectNode,
 }) {
   // useId can contain ":", which is not valid inside an SVG url(#id) reference.
   const markerId = useId().replace(/:/g, '')
@@ -33,6 +41,7 @@ function StoryGraph({
   }, [nodes, edges, layout])
   // Chapters named as a destination already have an incoming choice, so they are not the start.
   const childIds = new Set(edges.map((edge) => edge.toNodeId))
+  const parentIds = new Set(edges.map((edge) => edge.fromNodeId))
 
   return (
     <div
@@ -60,6 +69,7 @@ function StoryGraph({
           return null
         }
         const isStart = !childIds.has(node.id)
+        const isLeaf = !parentIds.has(node.id)
         const isSelected = node.id === selectedNodeId
         return (
           <article
@@ -71,10 +81,36 @@ function StoryGraph({
               {isStart && <span className="story-graph-start">Start</span>}
               <span>{node.title}</span>
             </button>
+            <div className="story-graph-node-tools">
+              <Tooltip title="Connect to an existing chapter" enterTouchDelay={0}>
+                <IconButton
+                  type="button"
+                  className="story-graph-connect"
+                  aria-label={`Connect from ${node.title}`}
+                  onClick={() => onConnectNode(node.id)}
+                  size="small"
+                >
+                  <AddLinkIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+              {!isStart && isLeaf && (
+                <Tooltip title="Delete leaf chapter" enterTouchDelay={0}>
+                  <IconButton
+                    type="button"
+                    className="story-graph-delete"
+                    aria-label={`Delete chapter ${node.title}`}
+                    onClick={() => onDeleteNode(node.id)}
+                    size="small"
+                  >
+                    <DeleteOutlinedIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              )}
+            </div>
             <button
               type="button"
               className="story-graph-add"
-              aria-label="Add branch"
+              aria-label={`Add branch from ${node.title}`}
               title="Add branch"
               onClick={() => onAddBranch(node.id)}
             >

@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import StoryGraph from './StoryGraph'
@@ -7,21 +8,31 @@ import { ADD_BUTTON_RADIUS, layoutStoryGraph } from './layoutStoryGraph'
 const start = { id: 1, title: 'Arrival', content: 'The secret opening.' }
 const tower = { id: 2, title: 'Tower', content: 'The secret climb.' }
 
+/**
+ * Renders the StoryGraph component with the given props for testing purposes.
+ * @param {*} props - The props to pass to the StoryGraph component.
+ * @returns An object containing the mock callback functions used in the StoryGraph component.
+ */
 function renderGraph(props = {}) {
   const onSelectNode = vi.fn()
   const onAddBranch = vi.fn()
+  const onDeleteNode = vi.fn()
+  const onConnectNode = vi.fn()
   const { container } = render(
     <StoryGraph
       nodes={[start, tower]}
       edges={[{ id: 10, fromNodeId: 1, toNodeId: 2, label: 'Climb the stairs', displayOrder: 0 }]}
       onSelectNode={onSelectNode}
       onAddBranch={onAddBranch}
+      onDeleteNode={onDeleteNode}
+      onConnectNode={onConnectNode}
       {...props}
     />,
   )
-  return { container, onSelectNode, onAddBranch }
+  return { container, onSelectNode, onAddBranch, onDeleteNode, onConnectNode }
 }
 
+// Test suite for the StoryGraph component.
 describe('StoryGraph', () => {
   it('shows chapter titles and the choice on the arrow', () => {
     renderGraph()
@@ -57,10 +68,60 @@ describe('StoryGraph', () => {
       .toHaveClass('story-graph-node-selected')
   })
 
+  it('offers connecting for every chapter but deletion only for a leaf', () => {
+    const { onDeleteNode, onConnectNode } = renderGraph()
+
+    const arrivalCard = screen.getByText('Arrival').closest('article')
+    const towerCard = screen.getByText('Tower').closest('article')
+    fireEvent.click(screen.getByRole('button', { name: /connect from tower/i }))
+    fireEvent.click(screen.getByRole('button', { name: /delete chapter tower/i }))
+
+    expect(within(arrivalCard).queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
+    expect(within(towerCard).getByRole('button', { name: /delete/i })).toBeInTheDocument()
+    expect(onConnectNode).toHaveBeenCalledWith(2)
+    expect(onDeleteNode).toHaveBeenCalledWith(2)
+  })
+
+  it('uses labeled icon buttons for connect and delete actions', () => {
+    renderGraph()
+
+    const connect = screen.getByRole('button', { name: 'Connect from Tower' })
+    const deleteChapter = screen.getByRole('button', { name: 'Delete chapter Tower' })
+    expect(connect).toHaveClass('story-graph-connect')
+    expect(deleteChapter).toHaveClass('story-graph-delete')
+    expect(connect.querySelector('svg')).toBeInTheDocument()
+    expect(deleteChapter.querySelector('svg')).toBeInTheDocument()
+    expect(connect).not.toHaveTextContent('Connect')
+    expect(deleteChapter).not.toHaveTextContent('Delete')
+  })
+
+  it('does not offer deletion for a chapter with children', () => {
+    const start = { id: 1, title: 'Arrival' }
+    const middle = { id: 2, title: 'Tower' }
+    const leaf = { id: 3, title: 'Cellar' }
+    render(
+      <StoryGraph
+        nodes={[start, middle, leaf]}
+        edges={[
+          { id: 10, fromNodeId: 1, toNodeId: 2 },
+          { id: 11, fromNodeId: 2, toNodeId: 3 },
+        ]}
+        onSelectNode={vi.fn()}
+        onAddBranch={vi.fn()}
+        onDeleteNode={vi.fn()}
+        onConnectNode={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByRole('button', { name: /delete chapter arrival/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /delete chapter tower/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /delete chapter cellar/i })).toBeInTheDocument()
+  })
+
   it('shows the add-branch control as a plain + button on each chapter', () => {
     renderGraph()
 
-    const buttons = screen.getAllByRole('button', { name: 'Add branch' })
+    const buttons = screen.getAllByRole('button', { name: /add branch from/i })
     expect(buttons).toHaveLength(2)
     for (const button of buttons) {
       expect(button).toHaveTextContent(/^\+$/)
@@ -152,5 +213,13 @@ describe('StoryGraph', () => {
     )
 
     expect(container.querySelector('.story-graph')).toHaveClass('story-graph-compact')
+  })
+
+  it('defines readable light and dark graph color tokens', () => {
+    const stylesheet = readFileSync('src/components/StoryGraph/StoryGraph.css', 'utf8')
+
+    expect(stylesheet).toContain('--graph-card: color-mix(in srgb, var(--bg)')
+    expect(stylesheet).toContain('color: var(--text-h)')
+    expect(stylesheet).toContain('background: var(--bg)')
   })
 })
