@@ -1,3 +1,4 @@
+// THIS IS A COMMENT OVER 120 LINES. The CI/CD Pipeline will catch this style issue and fail the frontend linting. We should remove this line in order for it to pass. 
 import { Box, Button, Card, CardActionArea, CardActions, CardContent, Chip, Container, Stack, Typography } from '@mui/material'
 import { useEffect, useState } from 'react'
 import { Link as RouterLink } from 'react-router'
