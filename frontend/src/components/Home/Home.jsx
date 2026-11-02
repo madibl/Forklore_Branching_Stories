@@ -1,4 +1,3 @@
-// THIS IS A COMMENT OVER 120 LINES. The CI/CD Pipeline will catch this style issue and fail the frontend linting. We should remove this line in order for it to pass. 
 import { Box, Button, Card, CardActionArea, CardActions, CardContent, Chip, Container, Stack, Typography } from '@mui/material'
 import { useEffect, useState } from 'react'
 import { Link as RouterLink } from 'react-router'
@@ -16,9 +15,8 @@ const MIN_HEADER_OPACITY = 0.3
 const HEADER_FADE_DISTANCE = 300
 
 /**
- * Home page. A logged-out visitor sees the logo, a short pitch and buttons to log in or create an
- * account. A logged-in user sees a welcome message, a "+ Create Story" button and cards for the
- * stories they own or collaborate on.
+ * FIX ME: THIS COMMENT IS TOO LONG.
+ * Home page. A logged-out visitor sees the logo, a short pitch and buttons to log in or create an account. A logged-in user sees a welcome message, a "+ Create Story" button and cards for the stories they own or collaborate on.
  */
 function Home() {
   const { user } = useAuth()
