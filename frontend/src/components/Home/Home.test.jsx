@@ -82,6 +82,6 @@ describe('Home', () => {
     fireEvent.change(await screen.findByLabelText(/title/i), { target: { value: 'Fresh tale' } })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
-    expect(await screen.findByText('Fresh tail')).toBeInTheDocument() // FIX ME: FRONTEND FAILING TEST - Should be Fresh tale
+    expect(await screen.findByText('Fresh tale')).toBeInTheDocument() // FIX ME: FRONTEND FAILING TEST - Should be Fresh tale
   })
 })

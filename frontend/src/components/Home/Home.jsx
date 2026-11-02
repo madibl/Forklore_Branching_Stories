@@ -13,7 +13,6 @@ import './Home.css'
 const MIN_HEADER_OPACITY = 0.3
 // Number of pixels of scrolling over which the header fades out
 const HEADER_FADE_DISTANCE = 300
-const unusedVariable = 0;
 
 /**
  * Home page. A logged-out visitor sees the logo, a short pitch and buttons to log in or create an

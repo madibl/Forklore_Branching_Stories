@@ -9,11 +9,11 @@ class DemoCICDTest {
 
     @Test
     void failingTestOne() {
-        assertEquals("expected", "actual"); // FIX ME
+        assertEquals("expected", "expected"); // FIX ME
     }
 
     @Test
     void failingTestTwo() {
-        assertFalse(true); // FIX ME
+        assertFalse(false); // FIX ME
     }
 }
