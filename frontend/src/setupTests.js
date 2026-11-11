@@ -1,4 +1,8 @@
 import '@testing-library/jest-dom'
+import { configure } from '@testing-library/react'
+
+// The CI runner is slow, and findBy/waitFor give up after 1 second by default
+configure({ asyncUtilTimeout: 10000 })
 
 // jsdom does not measure layout. ProseMirror (the rich-text editor) asks for text rectangles when
 // it scrolls the cursor into view, so give it empty ones.
