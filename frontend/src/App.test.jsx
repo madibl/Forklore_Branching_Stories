@@ -49,9 +49,15 @@ test('welcomes the user after login and returns to the logged-out home after log
   const fetchMock = vi.fn((url) =>
       Promise.resolve({
         ok: true,
-        json: async () => (url === '/api/auth/login'
-          ? { id: 7, username: 'alice', accessToken: 'test-token' }
-          : []),
+        json: async () => {
+          if (url === '/api/auth/login') {
+            return { id: 7, username: 'alice', accessToken: 'test-token' }
+          }
+          // The discovery page asks for a page of public stories, My stories for a plain list
+          return url.startsWith('/api/stories')
+            ? { items: [], page: 0, size: 12, totalElements: 0, totalPages: 0 }
+            : []
+        },
       })
     )
   vi.stubGlobal('fetch', fetchMock)
@@ -66,7 +72,10 @@ test('welcomes the user after login and returns to the logged-out home after log
   })
   fireEvent.click(screen.getByRole('button', { name: /^login$/i }))
 
+  // After login the landing page is discovery; the user's own stories are one click away
   expect(await screen.findByText('Welcome alice')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('link', { name: 'My stories' }))
+  expect(await screen.findByRole('heading', { name: 'My stories' })).toBeInTheDocument()
   expect(fetchMock).toHaveBeenCalledWith('/api/users/7/stories', {
     headers: {
       'Content-Type': 'application/json',

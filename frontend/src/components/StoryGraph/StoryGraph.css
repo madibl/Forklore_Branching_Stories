@@ -232,31 +232,8 @@
 
 .story-page .home-banner {
   flex: none;
-  flex-wrap: nowrap; /* Keep the buttons beside the text instead of dropping below it. */
   margin-bottom: 20px;
   padding: 16px 28px;
-}
-
-/* The text takes the leftover width and shrinks; the buttons keep their size. */
-.story-page .home-banner-text {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-.story-page .home-banner-text > .MuiBox-root {
-  min-width: 0;
-}
-
-.story-page .home-banner-actions {
-  flex: none;
-}
-
-/* Long help text is cut to two lines; the full text is in the hover tooltip. */
-.story-page .home-subtitle {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
 .story-page .story-graph-stage {

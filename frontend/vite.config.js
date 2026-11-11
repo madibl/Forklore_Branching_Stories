@@ -13,5 +13,7 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: './src/setupTests.js',
+    // The CI runner is slow, and the default 5 seconds made unchanged tests fail at random
+    testTimeout: 20000,
   }
 })

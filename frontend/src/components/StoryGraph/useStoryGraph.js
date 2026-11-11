@@ -5,7 +5,8 @@ import {
   createEdge,
   createNode,
   deleteNode,
-  getGraph,
+  getEdges,
+  getNodes,
 } from '../../services/api'
 
 const EMPTY_NODES = []
@@ -29,8 +30,8 @@ export function useStoryGraph(storyId) {
 
   useEffect(() => {
     let ignore = false // Drop the response if this story was left before it arrived.
-    getGraph(storyId)
-      .then(({ nodes: loadedNodes, edges: loadedEdges }) => {
+    Promise.all([getNodes(storyId), getEdges(storyId)])
+      .then(([loadedNodes, loadedEdges]) => {
         if (!ignore) {
           setLoaded({ storyId, nodes: loadedNodes, edges: loadedEdges, error: '' })
         }
