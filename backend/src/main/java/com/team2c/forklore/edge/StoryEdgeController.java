@@ -1,17 +1,21 @@
 package com.team2c.forklore.edge;
 
 import com.team2c.forklore.auth.CurrentUser;
+
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /** REST endpoints for story edges, under {@code /api/stories/{storyId}/edges}. */
 @RestController
@@ -63,6 +67,21 @@ public class StoryEdgeController {
     public StoryEdgeController(StoryEdgeService storyEdgeService, CurrentUser currentUser) {
         this.storyEdgeService = storyEdgeService;
         this.currentUser = currentUser;
+    }
+
+    /**
+     * Lists every edge in a story, for drawing the graph.
+     *
+     * @param storyId the story's id
+     * @return 200 with the edges, possibly empty, or 404 if the story does not exist
+     * @throws ResponseStatusException with 403 if the user cannot read a private story
+     */
+    @GetMapping
+    public ResponseEntity<List<EdgeResponse>> listEdges(@PathVariable Long storyId,
+            @AuthenticationPrincipal Jwt jwt) {
+        return storyEdgeService.listForStory(storyId, currentUser.requireId(jwt))
+                .map(edges -> ResponseEntity.ok(edges.stream().map(EdgeResponse::of).toList()))
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     /**

@@ -103,8 +103,34 @@ class StoryNodeControllerTest {
                 .build();
     }
 
+    /** Listing a story's nodes returns the nodes in that story. */
+    @Test
+    void listsNodesInStory() throws Exception {
+        mockMvc.perform(get(nodesUrl(story.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].title").value("Opening"));
+    }
+
+    /** Listing a story with no nodes returns an empty list, not an error. */
+    @Test
+    void listsNothingForStoryWithoutNodes() throws Exception {
+        mockMvc.perform(get(nodesUrl(otherStory.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    /** Listing the nodes of a story that does not exist returns 404. */
+    @Test
+    void listReturns404ForMissingStory() throws Exception {
+        mockMvc.perform(get(nodesUrl(MISSING_ID)))
+                .andExpect(status().isNotFound());
+    }
+
     @Test
     void strangerCannotReadPrivateNodes() throws Exception {
+        mockMvc.perform(get(nodesUrl(story.getId())).with(TestJwt.asUser(stranger.getId())))
+                .andExpect(status().isForbidden());
         mockMvc.perform(get(nodeUrl(story.getId(), existing.getId()))
                         .with(TestJwt.asUser(stranger.getId())))
                 .andExpect(status().isForbidden());
@@ -114,8 +140,7 @@ class StoryNodeControllerTest {
     void viewerCanReadPrivateNodesButCannotEdit() throws Exception {
         collaborators.save(new Collaborator(story.getId(), viewer.getId(), CollaboratorRole.VIEWER));
 
-        mockMvc.perform(get(nodeUrl(story.getId(), existing.getId()))
-                        .with(TestJwt.asUser(viewer.getId())))
+        mockMvc.perform(get(nodesUrl(story.getId())).with(TestJwt.asUser(viewer.getId())))
                 .andExpect(status().isOk());
         mockMvc.perform(put(nodeUrl(story.getId(), existing.getId()))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -145,7 +170,7 @@ class StoryNodeControllerTest {
         publicStory.setStartNodeId(publicNode.getId());
         stories.saveAndFlush(publicStory);
 
-        mockMvc.perform(get(nodeUrl(publicStory.getId(), publicNode.getId()))
+        mockMvc.perform(get(nodesUrl(publicStory.getId()))
                         .with(TestJwt.asUser(stranger.getId())))
                 .andExpect(status().isOk());
         mockMvc.perform(put(nodeUrl(publicStory.getId(), publicNode.getId()))

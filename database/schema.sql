@@ -57,6 +57,22 @@ CREATE TABLE collaborators (
     FOREIGN KEY (user_id) REFERENCES users(id)
 );
 
+CREATE TABLE tags (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(50) NOT NULL UNIQUE
+);
+
+CREATE TABLE story_tags (
+    story_id BIGINT NOT NULL,
+    tag_id BIGINT NOT NULL,
+    PRIMARY KEY (story_id, tag_id),
+
+    FOREIGN KEY (story_id) REFERENCES stories(id) ON DELETE CASCADE,
+    FOREIGN KEY (tag_id) REFERENCES tags(id)
+);
+
+CREATE INDEX idx_story_tags_tag ON story_tags(tag_id);
+
 CREATE INDEX idx_collaborators_user ON collaborators(user_id);
 
 ALTER TABLE stories

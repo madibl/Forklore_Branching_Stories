@@ -114,7 +114,7 @@ database_schema_test:
         --batch --skip-column-names \
         --execute='SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = "BASE TABLE";')"
       echo "Found $TABLE_COUNT tables"
-      test "$TABLE_COUNT" -eq 5
+      test "$TABLE_COUNT" -eq 7
 
 unit_test_backend:
   extends: .gradle

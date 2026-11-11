@@ -1,4 +1,4 @@
--- Demo data: 3 users and 6 stories, from a 17-chapter branching story with merges and a loop down to
+-- Demo data: 3 users, 5 tags and 13 stories, from a 17-chapter branching story with merges and a loop down to
 -- an empty one, so the story page, the graph and the editor can be tried on every shape.
 -- Every demo user logs in with the password "demo1234".
 -- Chapter text is Markdown (the editor shows it as bold, italic, headings and lists).
@@ -14,6 +14,8 @@ UPDATE stories SET start_node_id = NULL
 DELETE FROM story_edges WHERE story_id IN
     (SELECT id FROM stories WHERE owner_id IN (SELECT id FROM users WHERE username IN ('alice', 'bob', 'carol')));
 DELETE FROM story_nodes WHERE story_id IN
+    (SELECT id FROM stories WHERE owner_id IN (SELECT id FROM users WHERE username IN ('alice', 'bob', 'carol')));
+DELETE FROM story_tags WHERE story_id IN
     (SELECT id FROM stories WHERE owner_id IN (SELECT id FROM users WHERE username IN ('alice', 'bob', 'carol')));
 DELETE FROM collaborators WHERE story_id IN
     (SELECT id FROM stories WHERE owner_id IN (SELECT id FROM users WHERE username IN ('alice', 'bob', 'carol')))
@@ -389,3 +391,59 @@ UPDATE stories SET start_node_id = (SELECT id FROM story_nodes WHERE story_id = 
 -- A brand new story, to try "Add opening chapter".
 INSERT INTO stories (owner_id, title, description, status, visibility, created_at, updated_at)
 VALUES (@bob, 'Untitled Adventure', NULL, 'draft', 'private', NOW(), NOW());
+
+-- ================================================================ tags and discovery stories
+-- A fixed set of tags. Tags are shared by every user, so they are added only if missing and are
+-- never deleted by the clean-up above.
+INSERT IGNORE INTO tags (name) VALUES ('fantasy'), ('mystery'), ('sci-fi'), ('horror'), ('romance');
+
+-- Public, published stories from different owners, so the discovery page, search and tag filters
+-- have something to find. Each has a single opening chapter.
+INSERT INTO stories (owner_id, title, description, status, visibility, created_at, updated_at) VALUES
+    (@bob,   'Signal from Kepler',        'A deep-space listening post picks up a message that repeats our own voice.', 'published', 'public', NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 1 DAY),
+    (@carol, 'The Clockmaker''s Daughter', 'A romance in a town where every clock runs a minute behind the truth.',      'published', 'public', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 2 DAY),
+    (@alice, 'Whispers in the Vents',     'A night shift, a ventilation shaft and something that knows your name.',     'published', 'public', NOW() - INTERVAL 3 DAY, NOW() - INTERVAL 3 DAY),
+    (@carol, 'The Orchard Murders',       'Three apple pickers, one missing ladder and a village that will not talk.',  'published', 'public', NOW() - INTERVAL 4 DAY, NOW() - INTERVAL 4 DAY);
+
+-- Stories that must stay out of discovery: public but still a draft, public but archived,
+-- published but private, and published but unlisted. Each carries a tag so a tag filter would
+-- expose a leak.
+INSERT INTO stories (owner_id, title, description, status, visibility, created_at, updated_at) VALUES
+    (@bob,   'Hidden Draft Fantasy',      'Public, but still a draft.',                'draft',     'public',   NOW(), NOW()),
+    (@alice, 'Archived Space Opera',      'Public, but archived by its author.',       'archived',  'public',   NOW(), NOW()),
+    (@carol, 'Private Ghost Story',       'Published, but private to its owner.',      'published', 'private',  NOW(), NOW());
+
+-- Tag the stories by title. The Lighthouse Keeper (alice) is public and published.
+INSERT INTO story_tags (story_id, tag_id)
+SELECT s.id, t.id
+FROM (
+    SELECT 'The Lighthouse Keeper' AS story_title, 'mystery' AS tag_name
+    UNION ALL SELECT 'The Lighthouse Keeper', 'horror'
+    UNION ALL SELECT 'Signal from Kepler', 'sci-fi'
+    UNION ALL SELECT 'Signal from Kepler', 'mystery'
+    UNION ALL SELECT 'The Clockmaker''s Daughter', 'romance'
+    UNION ALL SELECT 'The Clockmaker''s Daughter', 'fantasy'
+    UNION ALL SELECT 'Whispers in the Vents', 'horror'
+    UNION ALL SELECT 'The Orchard Murders', 'mystery'
+    UNION ALL SELECT 'The Dragon''s Bargain', 'fantasy'
+    UNION ALL SELECT 'Hidden Draft Fantasy', 'fantasy'
+    UNION ALL SELECT 'Archived Space Opera', 'sci-fi'
+    UNION ALL SELECT 'Private Ghost Story', 'horror'
+) x
+JOIN stories s ON s.title = x.story_title
+    AND s.owner_id IN (@alice, @bob, @carol)
+JOIN tags t ON t.name = x.tag_name;
+
+-- One chapter each for the stories above that can be read, so a card opens to something.
+INSERT INTO story_nodes (story_id, author_id, title, content, created_at, updated_at)
+SELECT s.id, s.owner_id, 'Opening', CONCAT('This is the first chapter of **', s.title, '**.'), NOW(), NOW()
+FROM stories s
+WHERE s.owner_id IN (@alice, @bob, @carol)
+    AND s.title IN ('Signal from Kepler', 'The Clockmaker''s Daughter', 'Whispers in the Vents',
+                    'The Orchard Murders', 'Hidden Draft Fantasy', 'Archived Space Opera',
+                    'Private Ghost Story');
+
+UPDATE stories s
+    SET s.start_node_id = (SELECT n.id FROM story_nodes n WHERE n.story_id = s.id AND n.title = 'Opening')
+    WHERE s.owner_id IN (@alice, @bob, @carol) AND s.start_node_id IS NULL
+        AND EXISTS (SELECT 1 FROM story_nodes n WHERE n.story_id = s.id AND n.title = 'Opening');

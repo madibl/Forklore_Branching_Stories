@@ -96,11 +96,37 @@ class StoryEdgeControllerTest {
                 .build();
     }
 
+    /** Listing edges returns every connection in the story. */
     @Test
-    void viewerCannotCreateEdge() throws Exception {
+    void listsEdges() throws Exception {
+        edges.save(new StoryEdge(story.getId(), opening.getId(), tower.getId(), "Climb", 0));
+
+        mockMvc.perform(get(edgesUrl(story.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].label").value("Climb"));
+    }
+
+    /** Listing edges for a missing story returns 404. */
+    @Test
+    void listReturns404ForMissingStory() throws Exception {
+        mockMvc.perform(get(edgesUrl(MISSING_ID)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void strangerCannotReadPrivateEdges() throws Exception {
+        mockMvc.perform(get(edgesUrl(story.getId())).with(TestJwt.asUser(stranger.getId())))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void viewerCanReadPrivateEdgesButCannotCreateOne() throws Exception {
         collaborators.save(new Collaborator(story.getId(), viewer.getId(), CollaboratorRole.VIEWER));
         long edgesBefore = edges.count();
 
+        mockMvc.perform(get(edgesUrl(story.getId())).with(TestJwt.asUser(viewer.getId())))
+                .andExpect(status().isOk());
         mockMvc.perform(post(edgesUrl(story.getId()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(createJson(opening.getId(), tower.getId(), "Climb"))

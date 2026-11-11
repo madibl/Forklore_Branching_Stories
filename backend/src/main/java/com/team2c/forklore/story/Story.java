@@ -3,13 +3,23 @@ package com.team2c.forklore.story;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import com.team2c.forklore.tag.Tag;
 import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 
 /**
  * A branching story. Hibernate maps each instance to one row of the {@code stories} table.
@@ -47,6 +57,14 @@ public class Story {
     @Convert(converter = StoryVisibilityConverter.class)
     @Column(nullable = false)
     private StoryVisibility visibility = StoryVisibility.PRIVATE;
+
+    /** Tags that help readers find the story. Stored in the {@code story_tags} join table. */
+    @ManyToMany(fetch = FetchType.EAGER)
+    @JoinTable(name = "story_tags",
+            joinColumns = @JoinColumn(name = "story_id"),
+            inverseJoinColumns = @JoinColumn(name = "tag_id"))
+    @OnDelete(action = OnDeleteAction.CASCADE)
+    private Set<Tag> tags = new HashSet<>();
 
     /** When the row was first saved. Set automatically and never changed afterward. */
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -135,6 +153,24 @@ public class Story {
 
     public StoryVisibility getVisibility() {
         return visibility;
+    }
+
+    public Set<Tag> getTags() {
+        return tags;
+    }
+
+    /** Returns the names of the story's tags, sorted alphabetically. */
+    public List<String> getTagNames() {
+        return tags.stream().map(Tag::getName).sorted().toList();
+    }
+
+    /**
+     * Replaces the story's tags.
+     *
+     * @param newTags the tags the story should have afterwards
+     */
+    public void setTags(Set<Tag> newTags) {
+        this.tags = new HashSet<>(newTags);
     }
 
     public LocalDateTime getCreatedAt() {

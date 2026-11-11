@@ -31,6 +31,10 @@ public class StoryController {
     public record UpdateStoryRequest(String title, String description, StoryStatus status) {
     }
 
+    /** JSON body sent by the client when setting a story's tags. */
+    public record SetTagsRequest(List<String> tags) {
+    }
+
     private final StoryService storyService;
     private final CurrentUser currentUser;
 
@@ -92,6 +96,24 @@ public class StoryController {
         return storyService.update(currentUser.requireMatchingId(userId, jwt), storyId,
                 request.title(), request.description(),
                 request.status());
+    }
+
+    /**
+     * Replaces the tags on a story. Only the owner and editors may do this, and only existing
+     * tags can be used.
+     *
+     * @param userId the user making the change
+     * @param storyId the story to change
+     * @param request the names of the tags the story should have afterwards
+     * @return the updated story, as seen by the user
+     * @throws ResponseStatusException with 404 if the user or story does not exist, 403 if the
+     *     user is not the owner or an editor, or 400 if a tag does not exist
+     */
+    @PutMapping("/{storyId}/tags")
+    public StorySummary setTags(@PathVariable Long userId, @PathVariable Long storyId,
+            @RequestBody SetTagsRequest request, @AuthenticationPrincipal Jwt jwt) {
+        return storyService.setTags(currentUser.requireMatchingId(userId, jwt), storyId,
+                request.tags());
     }
 
 }

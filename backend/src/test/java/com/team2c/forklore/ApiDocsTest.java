@@ -34,6 +34,13 @@ class ApiDocsTest {
                 .andExpect(jsonPath("$.paths['/api/users'].get").exists());
     }
     
+    /** {@code GET /api/tags} appears in the generated documentation. */
+    @Test
+    void apiDocsListTagsEndpoint() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(jsonPath("$.paths['/api/tags'].get").exists());
+    }
+
     /** No schema in the documentation mentions a password hash. */
     @Test
     void apiDocsNeverMentionPasswordHash() throws Exception {

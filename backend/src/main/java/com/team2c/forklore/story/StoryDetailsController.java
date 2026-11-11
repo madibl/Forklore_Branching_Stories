@@ -2,6 +2,7 @@ package com.team2c.forklore.story;
 
 import com.team2c.forklore.auth.CurrentUser;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.http.ResponseEntity;
@@ -17,16 +18,17 @@ public class StoryDetailsController {
 
     /**
      * JSON body returned for one story. {@code startNodeId} is null until the opening chapter
-     * has been created.
+     * has been created. {@code tags} are the tag names, sorted alphabetically.
      */
     public record StoryDetails(Long id, String title, String description, StoryStatus status,
-            StoryVisibility visibility, Long ownerId, Long startNodeId, LocalDateTime updatedAt) {
+            StoryVisibility visibility, Long ownerId, Long startNodeId, List<String> tags,
+            LocalDateTime updatedAt) {
 
         /** Copies a saved story into the JSON shape returned to the client. */
         static StoryDetails of(Story story) {
             return new StoryDetails(story.getId(), story.getTitle(), story.getDescription(),
                     story.getStatus(), story.getVisibility(), story.getOwnerId(),
-                    story.getStartNodeId(), story.getUpdatedAt());
+                    story.getStartNodeId(), story.getTagNames(), story.getUpdatedAt());
         }
     }
 
