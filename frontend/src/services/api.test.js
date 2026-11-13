@@ -7,8 +7,7 @@ import {
   createStory,
   createUser,
   deleteNode,
-  getEdges,
-  getNodes,
+  getGraph,
   getPublicStories,
   getTags,
   setStoryTags,
@@ -226,40 +225,31 @@ describe('story graph API service', () => {
     vi.unstubAllGlobals()
   })
 
-  it('gets the chapters of a story', async () => {
-    const responseBody = [{ id: 1, title: 'Arrival', content: '' }]
+  it('gets the graph of a story', async () => {
+    const responseBody = {
+      nodes: [{ id: 1, title: 'Arrival' }, { id: 2, title: 'Tower' }],
+      edges: [{ id: 10, fromNodeId: 1, toNodeId: 2, label: 'Climb', displayOrder: 0 }],
+    }
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => responseBody })
     vi.stubGlobal('fetch', fetchMock)
 
-    await expect(getNodes(3)).resolves.toEqual(responseBody)
+    await expect(getGraph(3)).resolves.toEqual(responseBody)
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/stories/3/nodes', {
+    expect(fetchMock).toHaveBeenCalledWith('/api/stories/3/graph', {
       headers: { 'Content-Type': 'application/json' },
     })
   })
 
-  it('gets the choices of a story', async () => {
-    const responseBody = [{ id: 10, fromNodeId: 1, toNodeId: 2, label: 'Climb', displayOrder: 0 }]
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => responseBody })
-    vi.stubGlobal('fetch', fetchMock)
-
-    await expect(getEdges(3)).resolves.toEqual(responseBody)
-
-    expect(fetchMock).toHaveBeenCalledWith('/api/stories/3/edges', {
-      headers: { 'Content-Type': 'application/json' },
-    })
-  })
-
-  it('reports a missing story when loading chapters', async () => {
+  it('reports a missing story when loading the graph', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404 }))
 
-    await expect(getNodes(3)).rejects.toThrow('Story not found.')
+    await expect(getGraph(3)).rejects.toThrow('Story not found.')
   })
 
   it('reports when the user cannot access a story', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 403 }))
 
-    await expect(getNodes(3)).rejects.toThrow(/do not have permission to access this story/i)
+    await expect(getGraph(3)).rejects.toThrow(/do not have permission to access this story/i)
   })
 
   it('posts the opening chapter without a parent', async () => {

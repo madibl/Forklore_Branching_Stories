@@ -3,7 +3,6 @@ package com.team2c.forklore.node;
 import com.team2c.forklore.auth.CurrentUser;
 import com.team2c.forklore.edge.StoryEdgeController.EdgeResponse;
 import java.time.LocalDateTime;
-import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -73,22 +72,6 @@ public class StoryNodeController {
     public StoryNodeController(StoryNodeService storyNodeService, CurrentUser currentUser) {
         this.storyNodeService = storyNodeService;
         this.currentUser = currentUser;
-    }
-
-    /**
-     * Lists every node in a story.
-     *
-     * @param storyId the story's id
-     * @param jwt the logged-in user, if any
-     * @return 200 with the story's nodes, possibly empty, or 404 if the story does not exist
-     * @throws ResponseStatusException with 403 if the user cannot read a private story
-     */
-    @GetMapping
-    public ResponseEntity<List<NodeResponse>> getStoryNodes(@PathVariable Long storyId,
-            @AuthenticationPrincipal Jwt jwt) {
-        return storyNodeService.listForStory(storyId, currentUser.requireId(jwt))
-                .map(nodes -> ResponseEntity.ok(nodes.stream().map(NodeResponse::of).toList()))
-                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     /**

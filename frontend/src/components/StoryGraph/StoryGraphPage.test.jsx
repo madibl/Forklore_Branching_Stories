@@ -28,8 +28,7 @@ function renderPage({ user = alice, path = '/stories/3' } = {}) {
       <MemoryRouter initialEntries={[{ pathname: path.split('?')[0], search: path.split('?')[1] ? `?${path.split('?')[1]}` : '', state: { title: 'Nice Story' } }]}>
         <Routes>
           <Route path="/stories/:storyId" element={<><StoryGraphPage /><LocationProbe /></>} />
-          <Route path="/" element={<><p>Home</p><LocationProbe /></>} />
-          <Route path="/my-stories" element={<><p>Story list</p><LocationProbe /></>} />
+          <Route path="/" element={<><p>Story list</p><LocationProbe /></>} />
         </Routes>
       </MemoryRouter>
     </AuthContext.Provider>,
@@ -80,11 +79,8 @@ function stubFetch({
     if (options.method === 'POST') {
       return respond(requestUrl.endsWith('/edges') ? connected ?? created?.edge ?? created : created)
     }
-    if (requestUrl.endsWith('/edges')) {
-      return respond(edges)
-    }
-    if (requestUrl.endsWith('/nodes')) {
-      return respond(nodes)
+    if (requestUrl.endsWith('/graph')) {
+      return respond({ nodes, edges })
     }
     const nodeMatch = requestUrl.match(/\/nodes\/(\d+)$/)
     if (nodeMatch) {
@@ -124,7 +120,7 @@ describe('StoryGraphPage', () => {
 
     expect(screen.getByRole('heading', { name: 'Nice Story' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /back to stories/i })).toHaveAttribute('href', '/')
-    expect(screen.getByRole('link', { name: /your stories/i })).toHaveAttribute('href', '/my-stories')
+    expect(screen.getByRole('link', { name: /your stories/i })).toHaveAttribute('href', '/')
     expect(screen.getByRole('button', { name: /open account menu/i })).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: /add opening chapter/i })).toBeInTheDocument()
   })

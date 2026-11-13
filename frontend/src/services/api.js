@@ -160,16 +160,13 @@ export function updateNode(storyId, nodeId, { actorId, title, content }) {
     404: 'Chapter not found.',
   })
 }
-// Loads every chapter in a story.
-export function getNodes(storyId) {
-  return request(`/api/stories/${storyId}/nodes`, {}, {
-    404: 'Story not found.',
-  })
-}
 
-// Loads every choice connecting chapters in a story.
-export function getEdges(storyId) {
-  return request(`/api/stories/${storyId}/edges`, {}, {
+/**
+ * Loads a story's graph: { nodes: [{ id, title }], edges: [...] }. Chapter text is not included;
+ * use getNode for that.
+ */
+export function getGraph(storyId) {
+  return request(`/api/stories/${storyId}/graph`, {}, {
     404: 'Story not found.',
   })
 }
