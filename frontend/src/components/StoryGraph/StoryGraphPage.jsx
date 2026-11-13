@@ -26,10 +26,6 @@ import { useStory } from './useStory'
 import { useStoryGraph } from './useStoryGraph'
 import './StoryGraph.css'
 
-const PAGE_HELP = 'Write a chapter on the left, or pick another one from the graph. The start chapter '
-  + 'cannot be deleted; only leaf chapters can be deleted. Existing connections can only '
-  + 'target chapters that already have an incoming choice.'
-
 const COLLAPSED_STORAGE_KEY = 'story-collapsed-panel'
 
 /** The panel collapsed last time: "editor", "graph" or null. Storage can be unavailable. */
@@ -252,13 +248,15 @@ function StoryGraphPage() {
             <Typography variant="h4" component="h1" className="home-welcome">
               {title}
             </Typography>
-            <Typography className="home-subtitle" title={PAGE_HELP}>
-              {PAGE_HELP}
+            <Typography className="home-subtitle">
+              Write a chapter on the left, or pick another one from the graph. The start chapter
+              cannot be deleted; only leaf chapters can be deleted. Existing connections can only
+              target chapters that already have an incoming choice.
             </Typography>
           </Box>
         </Box>
         <Box className="home-banner-actions">
-          <Button component={RouterLink} to="/" className="home-create" onClick={guardLink('/')}>
+          <Button component={RouterLink} to="/my-stories" className="home-create" onClick={guardLink('/my-stories')}>
             Your stories
           </Button>
           {user && (

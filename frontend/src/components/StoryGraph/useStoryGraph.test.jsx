@@ -51,7 +51,7 @@ function stubFetch({
       ? updated
       : options.method === 'POST'
         ? isEdges ? connected : created
-        : { nodes, edges }
+        : isEdges ? edges : nodes
     return Promise.resolve({ ok: true, json: async () => body })
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -77,7 +77,10 @@ describe('useStoryGraph', () => {
     expect(result.current.nodes).toEqual(nodes)
     expect(result.current.edges).toEqual(edges)
     expect(result.current.error).toBe('')
-    expect(fetchMock).toHaveBeenCalledWith('/api/stories/1/graph', {
+    expect(fetchMock).toHaveBeenCalledWith('/api/stories/1/nodes', {
+      headers: { 'Content-Type': 'application/json' },
+    })
+    expect(fetchMock).toHaveBeenCalledWith('/api/stories/1/edges', {
       headers: { 'Content-Type': 'application/json' },
     })
   })

@@ -1,11 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { AuthContext } from '../../auth/context'
 import Home from './Home'
-
-const alice = { id: 7, username: 'alice' }
 
 // Renders Home for the given user (null means logged out)
 function renderHome(user) {
@@ -18,18 +16,6 @@ function renderHome(user) {
   )
 }
 
-// Stubs fetch so the story list returns stories and story creation returns created
-function stubFetch({ stories = [], created } = {}) {
-  const fetchMock = vi.fn((url, options = {}) =>
-    Promise.resolve({
-      ok: true,
-      json: async () => (options.method === 'POST' ? created : stories),
-    }),
-  )
-  vi.stubGlobal('fetch', fetchMock)
-  return fetchMock
-}
-
 // Tests for the home page
 describe('Home', () => {
   afterEach(() => {
@@ -37,51 +23,21 @@ describe('Home', () => {
   })
 
   it('shows the logo with log in and create account links when logged out', () => {
-    const fetchMock = stubFetch()
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
     renderHome(null)
 
     expect(screen.getByAltText(/forklore logo/i)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /log in/i })).toHaveAttribute('href', '/login')
     expect(screen.getByRole('link', { name: /create account/i })).toHaveAttribute('href', '/signup')
-    expect(screen.queryByRole('button', { name: /create story/i })).not.toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('welcomes the user and lists their stories', async () => {
-    stubFetch({ stories: [{ id: 1, title: 'Lighthouse', role: 'owner', status: 'PUBLISHED', visibility: 'PUBLIC' }] })
-    renderHome(alice)
+  it('shows the discovery page with the header to a logged-in user', () => {
+    renderHome({ id: 7, username: 'alice' })
 
-    expect(screen.getByText('Welcome alice')).toBeInTheDocument()
-    expect(await screen.findByRole('link', { name: /lighthouse/i })).toHaveAttribute('href', '/stories/1')
-    expect(screen.getByRole('button', { name: '+ Create Story' })).toBeInTheDocument()
-  })
-
-  it('puts the user menu in the header and no navigation bar on the page', async () => {
-    stubFetch()
-    renderHome(alice)
-
-    expect(screen.getByRole('button', { name: /open account menu/i })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'ForkLore' })).not.toBeInTheDocument()
-    expect(await screen.findByText(/no stories yet/i)).toBeInTheDocument()
-  })
-
-  it('tells a user with no stories how to start', async () => {
-    stubFetch({ stories: [] })
-    renderHome(alice)
-
-    expect(await screen.findByText(/no stories yet/i)).toBeInTheDocument()
-  })
-
-  it('opens the form from the button and shows the new story afterwards', async () => {
-    stubFetch({
-      created: { id: 9, title: 'Fresh tale', role: 'owner', status: 'DRAFT', visibility: 'PRIVATE' },
-    })
-    renderHome(alice)
-
-    fireEvent.click(screen.getByRole('button', { name: '+ Create Story' }))
-    fireEvent.change(await screen.findByLabelText(/title/i), { target: { value: 'Fresh tale' } })
-    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
-
-    expect(await screen.findByText('Fresh tale')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /discover stories/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'My stories' })).toHaveAttribute('href', '/my-stories')
+    expect(screen.queryByRole('link', { name: /log in/i })).not.toBeInTheDocument()
   })
 })
