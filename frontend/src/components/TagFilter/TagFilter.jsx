@@ -31,7 +31,7 @@ function TagFilter({ selectedTags, onChange }) {
   }
 
   return (
-    <Box className="tag-filter" role="group" aria-label="Filter by tag">
+    <Box className="tag-filter" role="group" aria-label="Filter stories by tag">
       {tags.map((tag) => {
         const isSelected = selectedTags.includes(tag.name)
         return (
