@@ -14,33 +14,36 @@ Coding standards are in [STYLE.md](STYLE.md).
 
 ### Customer
 
-Writters, authors and anyone who wants to collaborate with others to produce literature.
-
+Writters, authors and anyone who wants to collaborate with others to produce literature. Readers are also customers who can read the stories written on this application.
 
 
 ## Technology Stack
 
-```mermaid
-flowchart RL
-subgraph Front End
-    A(React)
-    T(TipTap Editor)
-end
+![alt text](<Final Tech Stack.png>)
 
-subgraph Back End
-    B(Java: Spring Boot)
-    H(Node.js: Hocuspocus)
-end
+### Some additional notes:
 
-subgraph Database
-    C[(MySQL)]
-end
+*Backend API:* The first tunnel forwards HTTPS requests to port 8080 on our CS VM, where our Spring Boot backend API is running. The frontend sends REST API requests along with JWTs for user authentication and authorization. The backend processes these requests and returns JSON responses.
 
-A <-->|HTTP / REST API| B
-A <-->|WebSocket / Yjs| H
-B <-->|Internal HTTP API| H
-B <--> C
-```
+*Collaboration Server:* The second tunnel forwards WebSocket connections to port 1234 on our CS VM, where our collaboration server is running. The frontend uses Yjs and Hocuspocus to establish real-time collaborative editing sessions. JWTs are used to authenticate users connecting to the collaboration server. The server synchronizes document updates between connected clients through WebSockets.
+
+Note: 2 cloudflare tunnels are used to separate backend REST API traffic from collaboration WebSocket traffic, which need to go to different ports on the VM
+
+### Backend
+
+Our backend is all dockerized. We have 3 different containers, 1 for the collaboration server, 1 for the backend, and 1 for the database. 
+
+The collaboration server uses Node.js 22, Hocuspocus, and Yjs. Hocuspocus manages WebSocket connections and coordinates real-time synchronization, while Yjs maintains the shared document state. The collaboration server also communicates with our Spring Boot backend through internal HTTP requests over the Docker network to verify user permissions and access.
+Our main backend API uses Java 21, Spring Boot, Spring Security, JWT, and JPA/Hibernate. It handles application logic, REST API requests, and user authentication and authorization.
+
+The backend communicates with our MySQL database through JDBC. We use JPA/Hibernate to manage database operations, translating application-level queries into SQL queries and processing the returned results. We also use an H2 in-memory database for testing.
+
+Note: Both Spring Boot and Hocuspocus because Spring Boot hands application logical, database operations, user authentication, and authorization whereas Hocuspocus handles real-time collaborative editing and synchronization. Yjs manages the document state and merges concurrent edits
+
+### CI/CD and Deployment
+
+For the CI/CD & Delivery, developers will push to the repository and merge in their code. We use the GitLab CI to lint, test, and build the backend and frontend. The frontend is automatically deployed through the gitlab pages while we have to manually deploy the backend (because of permissions with the CS VMs).
+
 
 ## Environments
  
@@ -195,7 +198,7 @@ variable `VITE_API_BASE_URL`. This URL is public configuration, not a secret. Th
 fails if it is missing or does not use HTTPS. The tunnel URL must be kept current in GitLab and
 the VM's backend `.env` CORS list whenever the Quick Tunnel is restarted.
 
-Similarly, start a second API tunnel for the collab port: `~/bin/cloudflared tunnel --url http://localhost:1234` and use the generated hostname with `wss://` instead of `https://` to set the GitLab project CI/CD variable `VITE_COLLAB_URL`. That is, set the value to be `wss://<generated-name>.trycloudflare.com`
+Similarly, start a second API tunnel for the collab port: `nohup ~/bin/cloudflared tunnel --no-autoupdate --url http://localhost:1234 > ~/cloudflared-new2.log 2>&1 &` and use the generated hostname with `wss://` instead of `https://` to set the GitLab project CI/CD variable `VITE_COLLAB_URL`. That is, set the value to be `wss://<generated-name>.trycloudflare.com`
 
 This is because the collaboration server is separate from the API. `compose.vm.yaml` binds its port to
 `127.0.0.1:1234`; it is not exposed by the API tunnel. A deployed frontend needs `VITE_COLLAB_URL`
